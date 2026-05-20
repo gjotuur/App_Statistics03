@@ -21,6 +21,11 @@ typedef struct{
     double* y_samples;
 }stat_double_sample_t;
 
+typedef enum {
+    Dependent_Mult = 0,
+    Dependent_Add  = 1,
+} sample2d_type_t;
+
 double* get_rands(uint64_t size);
 double get_rand_01();
 int cmp_double(const void* a, const void* b);
@@ -35,6 +40,9 @@ double Find_Z_normal(double gamma, double epsilon);
 
 bool EmptyBlocks_criteria(stat_sample_t* X, stat_sample_t* Y, double gamma, double epsilon);
 void Run_EmptyBlocks_Tests(double lambda_x, double lambda_y, double gamma);
+
+stat_double_sample_t* Get_Double_Sample(uint64_t n, sample2d_type_t type);
+void Clear_Double_Sample(stat_double_sample_t* s);
 
 
 int main(){
@@ -259,6 +267,87 @@ uint64_t* Get_Ranks_V(const stat_double_sample_t* sample) {
 
     free(xy);
     return V;
+}
+
+bool Spearman_criteria(const stat_double_sample_t* sample, double gamma, double epsilon) {
+    uint64_t n = sample->size;
+    uint64_t* V = Get_Ranks_V(sample);
+    if (V == NULL) return false;
+
+    double sum = 0.0;
+    for (uint64_t i = 0; i < n; i++) {
+        double diff = (double)(i + 1) - (double)V[i];
+        sum += diff * diff;
+    }
+
+    double rho = 1.0 - (6.0 * sum) / ((double)n * ((double)n*(double)n - 1.0));
+
+    double z_g = Find_Z_normal(gamma / 2.0, epsilon);
+    double threshold = z_g / sqrt((double)n);
+
+    free(V);
+    return (fabs(rho) < threshold);
+}
+
+bool Kendall_criteria(const stat_double_sample_t* sample, double gamma, double epsilon) {
+    uint64_t n = sample->size;
+    uint64_t* V = Get_Ranks_V(sample);
+    if (V == NULL) return false;
+
+    // Рахуємо N = кількість concordant пар
+    uint64_t N = 0;
+    for (uint64_t i = 0; i < n; i++)
+        for (uint64_t j = i + 1; j < n; j++)
+            if (V[j] > V[i]) N++;
+
+    double tau = (4.0 * (double)N) / ((double)n * ((double)n - 1.0)) - 1.0;
+
+    double z_g = Find_Z_normal(gamma / 2.0, epsilon);
+    double threshold = (2.0 * z_g) / (3.0 * sqrt((double)n));
+
+    free(V);
+    return (fabs(tau) < threshold);
+}
+
+stat_double_sample_t* Get_Double_Sample(uint64_t n, sample2d_type_t type) {
+
+    stat_double_sample_t* s = malloc(sizeof(stat_double_sample_t));
+    if (s == NULL) return NULL;
+
+    s->size = n;
+    s->x_samples = get_rands(n);
+    s->y_samples = malloc(n * sizeof(double));
+
+    if (s->x_samples == NULL || s->y_samples == NULL) {
+        free(s->x_samples); free(s->y_samples); free(s);
+        return NULL;
+    }
+
+    double* eta = get_rands(n);
+    if (eta == NULL) {
+        free(s->x_samples); free(s->y_samples); free(s);
+        return NULL;
+    }
+
+    for (uint64_t i = 0; i < n; i++) {
+        double ksi  = s->x_samples[i];
+        double eta_i = 2.0 * eta[i] - 1.0;
+
+        switch(type) {
+            case Dependent_Mult: s->y_samples[i] = ksi * eta_i; break;
+            case Dependent_Add:  s->y_samples[i] = ksi + eta_i; break;
+        }
+    }
+
+    free(eta);
+    return s;
+}
+
+void Clear_Double_Sample(stat_double_sample_t* s) {
+    if (s == NULL) return;
+    free(s->x_samples);
+    free(s->y_samples);
+    free(s);
 }
 
 //NULL
