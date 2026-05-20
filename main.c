@@ -43,11 +43,15 @@ void Run_EmptyBlocks_Tests(double lambda_x, double lambda_y, double gamma);
 
 stat_double_sample_t* Get_Double_Sample(uint64_t n, sample2d_type_t type);
 void Clear_Double_Sample(stat_double_sample_t* s);
+void Run_Independence_Tests(sample2d_type_t type, double gamma);
 
 
 int main(){
     Run_EmptyBlocks_Tests(1.0, 1.0, 0.05);
     Run_EmptyBlocks_Tests(1.0, 1.2, 0.05);
+
+    Run_Independence_Tests(Dependent_Add, 0.05);
+    Run_Independence_Tests(Dependent_Mult, 0.05);
 
     return 0;
 }
@@ -349,5 +353,28 @@ void Clear_Double_Sample(stat_double_sample_t* s) {
     free(s->y_samples);
     free(s);
 }
+
+void Run_Independence_Tests(sample2d_type_t type, double gamma) {
+    uint64_t sizes[] = {500, 5000, 50000};
+    uint64_t tests = 3;
+
+    const char* type_name = (type == Dependent_Mult) ? "Y = eta * ksi" : "Y = eta + ksi";
+    printf("Independence Tests (%s)\n", type_name);
+    printf("%-10s | %-15s | %-15s\n", "n", "Spearman", "Kendall");
+    printf("\n");
+
+    for (uint64_t i = 0; i < tests; i++) {
+        stat_double_sample_t* s = Get_Double_Sample(sizes[i], type);
+
+        bool sp = Spearman_criteria(s, gamma, 1e-7);
+        bool kn = Kendall_criteria(s, gamma, 1e-7);
+
+        printf("n=%5llu | %-15s | %-15s\n",sizes[i],sp ? "Passed" : "Not passed", kn ? "Passed" : "Not passed");
+
+        Clear_Double_Sample(s);
+    }
+    printf("\n");
+}
+
 
 //NULL
